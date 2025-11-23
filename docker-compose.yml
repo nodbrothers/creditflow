@@ -1,0 +1,116 @@
+version: '3.8'
+
+services:
+  # Zookeeper (требуется для Kafka)
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    networks:
+      - creditflow-network
+
+  # Kafka Broker
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: kafka
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_NUM_PARTITIONS: 3
+    ports:
+      - "29092:29092"
+      - "9092:9092"
+    networks:
+      - creditflow-network
+
+  # PostgreSQL для Application Service
+  postgres-applications:
+    image: postgres:15
+    container_name: postgres-applications
+    environment:
+      POSTGRES_DB: applications_db
+      POSTGRES_USER: creditflow_user
+      POSTGRES_PASSWORD: creditflow_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_applications_data:/var/lib/postgresql/data
+      - ./infrastructure/postgresql/init-scripts/:/docker-entrypoint-initdb.d/
+    networks:
+      - creditflow-network
+
+  # PostgreSQL для Scoring Service
+  postgres-scoring:
+    image: postgres:15
+    container_name: postgres-scoring
+    environment:
+      POSTGRES_DB: scoring_db
+      POSTGRES_USER: creditflow_user
+      POSTGRES_PASSWORD: creditflow_pass
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_scoring_data:/var/lib/postgresql/data
+    networks:
+      - creditflow-network
+
+  # Redis для кеширования и сессий
+  redis:
+    image: redis:7.2-alpine
+    container_name: redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    networks:
+      - creditflow-network
+
+  # Keycloak для аутентификации (OAuth 2.0)
+  keycloak:
+    image: quay.io/keycloak/keycloak:23.0
+    container_name: keycloak
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_HTTP_ENABLED: true
+    ports:
+      - "8080:8080"
+    command: start-dev
+    networks:
+      - creditflow-network
+
+  # Kafka UI (для мониторинга и управления)
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui
+    depends_on:
+      - kafka
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
+    ports:
+      - "8081:8080"
+    networks:
+      - creditflow-network
+
+networks:
+  creditflow-network:
+    driver: bridge
+
+volumes:
+  postgres_applications_data:
+  postgres_scoring_data:
+  redis_data:
