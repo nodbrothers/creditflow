@@ -1,4 +1,4 @@
-version: '3.8'
+#version: '3.8'
 
 services:
   # Zookeeper (требуется для Kafka)
@@ -105,6 +105,30 @@ services:
       - "8081:8080"
     networks:
       - creditflow-network
+
+  # Application Service
+  application-service:
+    build: 
+      context: ./services/application-service
+      dockerfile: Dockerfile
+    container_name: application-service
+    ports:
+      - "8000:8000"
+    environment:
+      - POSTGRES_HOST=postgres-applications
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=applications_db
+      - POSTGRES_USER=creditflow_user
+      - POSTGRES_PASSWORD=creditflow_pass
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+    depends_on:
+      - postgres-applications
+      - kafka
+    volumes:
+      - ./services/application-service/src:/app/src   # для разработки - монтируем код
+    networks:
+      - creditflow-network
+    command: uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload
 
 networks:
   creditflow-network:
